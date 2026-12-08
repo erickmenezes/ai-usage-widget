@@ -4,6 +4,14 @@
 # location, never from DerivedData.
 set -euo pipefail
 
+# Development builds only. Scripts/release.sh builds this same scheme in Release
+# with an ad-hoc signature; installing that would replace the team-signed copy
+# in /Applications (often while it runs) with one that has no App Group.
+if [ "${CONFIGURATION:-}" = "Release" ]; then
+    echo "note: Release build, not installing to /Applications"
+    exit 0
+fi
+
 SRC="${BUILT_PRODUCTS_DIR}/${WRAPPER_NAME}"
 DEST="/Applications/${WRAPPER_NAME}"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"

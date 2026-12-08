@@ -66,6 +66,10 @@ targets:
       properties:
         CFBundlePackageType: XPC!
         CFBundleDisplayName: AI Usage
+        # Follow the app. XcodeGen otherwise writes a literal 1.0 / 1, and an
+        # extension whose version differs from its app's draws a build warning.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
