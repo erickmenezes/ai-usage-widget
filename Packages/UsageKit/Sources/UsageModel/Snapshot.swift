@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// What the host app hands the widget through the App Group container.
 ///
@@ -102,35 +103,49 @@ public struct ContainerSnapshotStore: SnapshotStore {
     }
 }
 
-/// Writes both channels and reads whichever answers.
+/// Uses the one channel this build's signature can actually reach.
 ///
-/// Which one works is decided by how the build was signed, and the app cannot
-/// tell at runtime: an unsandboxed host can write to the App Group container
-/// whether or not it is entitled, so a successful write there says nothing
-/// about the sandboxed widget's ability to read it. Writing both is a few
-/// hundred bytes and removes the question.
-public struct DualSnapshotStore: SnapshotStore {
-    private let stores: [SnapshotStore] = [AppGroupSnapshotStore(), ContainerSnapshotStore()]
+/// The host must not touch the other one. On recent macOS an unsandboxed app
+/// that opens a container it does not own (the App Group of a team it is not
+/// signed by, or another app's sandbox container) makes the system ask the user
+/// to let it "access data from other apps". Writing both channels on every poll
+/// turned that into a prompt for builds of either kind.
+///
+/// The signature decides: a build signed by the App Group's team has the group
+/// (channel C in docs/data-channel.md); an ad-hoc build, which has no team and
+/// cannot carry the group, uses the widget's own container (channel B). The host
+/// and the widget are signed together, so both sides pick the same channel.
+public struct ChannelSnapshotStore: SnapshotStore {
+    private let store: SnapshotStore
 
-    public init() {}
-
-    public func save(_ snapshot: Snapshot) throws {
-        var failures: [Error] = []
-        for store in stores {
-            do { try store.save(snapshot) } catch { failures.append(error) }
-        }
-        // Only a failure of every channel is a failure.
-        if failures.count == stores.count, let first = failures.first { throw first }
+    public init() {
+        store = Self.signedByGroupTeam ? AppGroupSnapshotStore() : ContainerSnapshotStore()
     }
 
-    public func load() throws -> Snapshot {
-        var newest: Snapshot?
-        for store in stores {
-            guard let candidate = try? store.load() else { continue }
-            if newest == nil || candidate.capturedAt > newest!.capturedAt { newest = candidate }
-        }
-        guard let newest else { throw AppGroupSnapshotStore.StoreError.noContainer }
-        return newest
+    public func load() throws -> Snapshot { try store.load() }
+    public func save(_ snapshot: Snapshot) throws { try store.save(snapshot) }
+
+    /// Whether this process is signed by the team that owns the App Group.
+    ///
+    /// Read from the code signature rather than from an entitlement: a
+    /// development build signed by the team does not carry
+    /// `com.apple.developer.team-identifier`, so that entitlement says nothing.
+    static var signedByGroupTeam: Bool {
+        guard let team = signingTeam() else { return false }
+        return AppGroupSnapshotStore.groupID.hasPrefix(team + ".")
+    }
+
+    /// The team identifier of this process's signature; nil when ad-hoc signed.
+    static func signingTeam() -> String? {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return nil }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dict = info as? [String: Any]
+        else { return nil }
+        return dict[kSecCodeInfoTeamIdentifier as String] as? String
     }
 }
 
