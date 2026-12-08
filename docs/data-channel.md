@@ -97,6 +97,11 @@ Keep the `SnapshotStore` protocol as planned. If profile expiry proves painful, 
 verified fallback: no entitlement, no profile, no expiry — at the cost of writing into a bundle
 container we do not own.
 
+**Later (2026-12):** both channels ship. `ChannelSnapshotStore` picks one per build from the code
+signature: a build signed by the group's team uses C, an ad-hoc release (no team, no group) uses B.
+Writing both on every poll made recent macOS ask the user to let the app "access data from other
+apps", because each write opened a container the build does not own.
+
 ## Configuration that follows
 
 - Host: unsandboxed, hardened runtime, `com.apple.security.application-groups` with the prefixed id.

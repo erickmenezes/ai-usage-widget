@@ -12,14 +12,16 @@ struct Entry: TimelineEntry {
 }
 
 struct UsageProvider: TimelineProvider {
-    private let store = DualSnapshotStore()
+    private let store = ChannelSnapshotStore()
 
     private func read() -> Entry {
         do { return Entry(date: Date(), snapshot: try store.load(), error: nil) }
         catch { return Entry(date: Date(), snapshot: nil, error: error.localizedDescription) }
     }
 
-    func placeholder(in context: Context) -> Entry { read() }
+    /// Called synchronously while the gallery or a new widget is drawing: no
+    /// file access here. WidgetKit redacts the placeholder anyway.
+    func placeholder(in context: Context) -> Entry { Entry(date: Date(), snapshot: nil, error: nil) }
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
         completion(read())
     }
